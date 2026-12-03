@@ -23,6 +23,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from scipy.interpolate import interp1d
+from pose_landmarks import read_video_pose
 
 # --- App Initialization ---
 app = Flask(__name__)
@@ -148,19 +149,12 @@ def count_fingers(hand_landmarks):
         return 0  # Return 0 on error to avoid false positives
 
 def video_to_keypoints(video_path):
-    pose = mp.solutions.pose.Pose(static_image_mode=False, model_complexity=1);cap = cv2.VideoCapture(video_path);kps = []
-    for _ in range(SEQ_LEN):
-        ret, frame = cap.read()
-        if not ret: break
-        results = pose.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-        if results.pose_landmarks: vec = np.array([[lm.x, lm.y, lm.z, lm.visibility] for lm in results.pose_landmarks.landmark]).flatten()
-        else: vec = np.zeros(KP_DIM)
-        kps.append(vec)
-    cap.release();pose.close()
-    if not kps: return np.zeros((SEQ_LEN, KP_DIM), dtype=np.float32)
-    kps = np.stack(kps)
-    if len(kps) < SEQ_LEN: kps = np.vstack([kps, np.zeros((SEQ_LEN - len(kps), KP_DIM))])
-    return kps.astype(np.float32)
+    video_pose = read_video_pose(video_path, frame_limit=SEQ_LEN)
+    keypoints = np.zeros((SEQ_LEN, KP_DIM), dtype=np.float32)
+    for index, landmarks in enumerate(video_pose.landmarks):
+        if landmarks is not None:
+            keypoints[index] = landmarks.ravel()
+    return keypoints
 
 def csv_to_imu(csv_path):
     df = pd.read_csv(csv_path);imu = df.iloc[:, 1:1 + IMU_CHANNELS].values;t_old = np.arange(len(imu));t_new = np.linspace(0, len(imu) - 1, SEQ_LEN);imu = np.array([np.interp(t_new, t_old, imu[:, ch]) for ch in range(IMU_CHANNELS)]).T;return imu.astype(np.float32)
