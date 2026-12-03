@@ -188,6 +188,58 @@ class StrokeTimingTests(unittest.TestCase):
         self.assert_low(result)
         self.assertTrue(any("More than one" in warning for warning in result.warnings))
 
+    def test_two_valid_strokes_at_different_speeds_are_ambiguous(self):
+        normal = synthetic_stroke()
+        slow_times = np.arange(2 * len(FRAME_TIMES)) / (2 * FPS)
+        slow = synthetic_stroke(slow_times)
+        self.assertEqual(self.analyze(slow).quality, "estimated")
+        for first, second in ((normal, slow), (slow, normal)):
+            result = self.analyze(np.concatenate((first, second)))
+            self.assert_low(result)
+            self.assertTrue(
+                any("More than one" in warning for warning in result.warnings)
+            )
+
+    def test_smoothing_limits_frame_to_frame_jitter(self):
+        reference = self.analyze(synthetic_stroke(), timestamps=FRAME_TIMES)
+        frames = synthetic_stroke()
+        frames[:, 16, 0] += np.where(np.arange(len(frames)) % 2, 0.008, -0.008)
+        noisy = self.analyze(frames, timestamps=FRAME_TIMES)
+        self.assertEqual(noisy.quality, "estimated", noisy.warnings)
+        for actual, expected in zip(noisy.phases, reference.phases):
+            self.assertAlmostEqual(
+                actual.start_seconds, expected.start_seconds, delta=0.04
+            )
+        self.assertAlmostEqual(
+            noisy.metrics.peak_wrist_speed_body_lengths_per_second,
+            reference.metrics.peak_wrist_speed_body_lengths_per_second,
+            delta=0.25,
+        )
+
+    def test_aspect_ratio_correction_preserves_mirrored_stroke_measurements(self):
+        for hand in ("right", "left"):
+            with self.subTest(hand=hand):
+                points = synthetic_stroke(hand=hand)
+                square = self.analyze(
+                    points, dominant_hand=hand, timestamps=FRAME_TIMES
+                )
+                points[:, :, 0] *= 9 / 16
+                wide = self.analyze(
+                    points,
+                    dominant_hand=hand,
+                    timestamps=FRAME_TIMES,
+                    image_size=(1280, 720),
+                )
+                self.assertEqual(wide.quality, "estimated", wide.warnings)
+                self.assertEqual(
+                    [phase.start_seconds for phase in wide.phases],
+                    [phase.start_seconds for phase in square.phases],
+                )
+                self.assertAlmostEqual(
+                    wide.metrics.peak_wrist_speed_body_lengths_per_second,
+                    square.metrics.peak_wrist_speed_body_lengths_per_second,
+                )
+
     def test_left_and_right_hands_use_the_selected_arm(self):
         for hand, other_wrist in (("left", 16), ("right", 15)):
             with self.subTest(hand=hand):

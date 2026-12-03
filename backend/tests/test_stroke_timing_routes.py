@@ -10,7 +10,7 @@ from flask_cors import CORS
 from test_stroke_timing import EXPECTED_PHASES, FPS, FRAME_TIMES, synthetic_stroke
 
 from pose_landmarks import VideoPose
-from stroke_timing_routes import stroke_timing_bp
+from stroke_timing_routes import MAX_VIDEO_FRAMES, stroke_timing_bp
 
 MP4_HEADER = b"\x00\x00\x00\x18ftypisom"
 ENDPOINT = "/stroke-timing/analyze"
@@ -40,8 +40,9 @@ class StrokeTimingUploadTests(unittest.TestCase):
         frames = tuple(synthetic_stroke(hand="left"))
         paths = []
 
-        def read_fixture(path):
+        def read_fixture(path, *, frame_limit):
             paths.append(path)
+            self.assertEqual(frame_limit, MAX_VIDEO_FRAMES + 1)
             self.assertEqual(path.name, "clip.mp4")
             self.assertEqual(path.read_bytes(), MP4_HEADER)
             return VideoPose(frames, times, FPS, (640, 640))
@@ -152,7 +153,7 @@ class StrokeTimingUploadTests(unittest.TestCase):
     def test_unreadable_container_returns_422_and_cleans_up(self):
         paths = []
 
-        def read_unreadable(path):
+        def read_unreadable(path, *, frame_limit):
             paths.append(path)
             self.assertTrue(path.is_file())
             return VideoPose((), (), 0, None)
@@ -168,7 +169,7 @@ class StrokeTimingUploadTests(unittest.TestCase):
     def test_processing_error_is_generic_and_cleans_up(self):
         paths = []
 
-        def fail_processing(path):
+        def fail_processing(path, *, frame_limit):
             paths.append(path)
             self.assertTrue(path.is_file())
             raise RuntimeError("private decoder detail")
@@ -180,6 +181,26 @@ class StrokeTimingUploadTests(unittest.TestCase):
             self.assert_api_error(
                 self.upload(), 500, "The video could not be analyzed. Please try again."
             )
+        self.assertFalse(paths[0].parent.exists())
+
+    def test_rejects_clips_over_decoded_frame_limit_and_cleans_up(self):
+        paths = []
+
+        def read_long_clip(path, *, frame_limit):
+            paths.append(path)
+            self.assertEqual(frame_limit, MAX_VIDEO_FRAMES + 1)
+            return VideoPose((None,) * frame_limit, (), FPS, (640, 640))
+
+        with (
+            patch("stroke_timing_routes.read_video_pose", side_effect=read_long_clip),
+            patch("stroke_timing_routes.analyze_stroke_pose") as analyze,
+        ):
+            self.assert_api_error(
+                self.upload(),
+                422,
+                "The video contains more than 3,600 frames. Trim it to one stroke and try again.",
+            )
+        analyze.assert_not_called()
         self.assertFalse(paths[0].parent.exists())
 
     def test_allows_frontend_cors_preflight(self):

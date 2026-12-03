@@ -39,6 +39,28 @@ A comprehensive React-based web application for analyzing table tennis posture u
 - **Report Generation**: Comprehensive coaching reports with AI analysis
 - **Interactive Chat**: AI coaching assistant for real-time feedback
 
+### Stroke Timing Analyzer
+
+Upload a single-stroke video to estimate **Preparation → Backswing → Forward swing → Follow-through → Recovery**. The results show phase start and end times, individual and total durations, peak wrist speed, and elbow and shoulder angle changes.
+
+The analyzer reads MediaPipe pose landmarks and uses video timestamps, falling back to the reported frame rate when needed. It corrects for image aspect ratio, normalizes movement to torso size, and smooths frame-to-frame noise. Wrist direction changes, the main speed peak, and steady intervals help locate the phase boundaries.
+
+**Run locally.** Use the project's installed frontend dependencies and a Python environment with OpenCV, NumPy, Flask, and MediaPipe's `mp.solutions` API. From the repository root, start the backend and frontend in separate terminals.
+
+```sh
+cd backend
+python app.py
+```
+
+```sh
+cd frontend
+npm run dev
+```
+
+Open `http://localhost:5173`, select **Stroke Timing Analyzer**, choose the dominant hand, and upload an MP4, MOV, WebM, or AVI clip of up to 50 MB and 3,600 decoded frames. The UI sends multipart `video` and `dominant_hand` to `POST /stroke-timing/analyze`. It uses Flask at `http://localhost:5001` by default. Set `VITE_API_BASE_URL` before starting Vite to use a different API address.
+
+**Known limits.** Use a fixed camera and keep the playing arm, shoulders, and hips visible throughout the stroke. Wrist speed is a camera-plane estimate in body lengths per second. Exact racket–ball contact is outside scope. Clips with insufficient landmarks or ambiguous movement return a low-quality result without phase timings. Accuracy on labeled table-tennis footage remains unverified.
+
 ### 🎯 Advanced Features
 - **Multi-Model Support**: Different AI models for backhand and fronthand analysis
 - **Real-time Streaming**: Live video processing and analysis

@@ -12,6 +12,7 @@ from pose_landmarks import read_video_pose
 from stroke_timing import analyze_stroke_pose
 
 MAX_VIDEO_BYTES = 50_000_000
+MAX_VIDEO_FRAMES = 3_600
 MULTIPART_ALLOWANCE_BYTES = 1024 * 1024
 VIDEO_SUFFIXES = {".mp4", ".mov", ".webm", ".avi"}
 
@@ -66,7 +67,12 @@ def analyze_stroke_upload():
         with TemporaryDirectory(prefix="tt-stroke-") as directory:
             path = Path(directory) / f"clip{suffix}"
             video.save(path)
-            pose = read_video_pose(path)
+            pose = read_video_pose(path, frame_limit=MAX_VIDEO_FRAMES + 1)
+            if len(pose.landmarks) > MAX_VIDEO_FRAMES:
+                return jsonify(
+                    success=False,
+                    error="The video contains more than 3,600 frames. Trim it to one stroke and try again.",
+                ), 422
             if len(pose.landmarks) < 2:
                 return jsonify(
                     success=False,

@@ -365,10 +365,9 @@ def _path_length(points: np.ndarray) -> float:
 
 def _stroke_candidates(motion: _Motion) -> list[tuple[int, ...]]:
     speed = motion.speed
-    peak_speed = float(speed.max())
-    # Combine a low-motion baseline with a small fraction of the main speed peak.
-    baseline = float(np.quantile(speed, 0.2))
-    quiet_limit = max(0.12, min(3 * baseline, 0.1 * peak_speed), 0.07 * peak_speed)
+    # A single very fast movement should not define the quiet threshold.
+    baseline, active_speed = np.quantile(speed, [0.2, 0.9])
+    quiet_limit = max(0.12, min(3 * baseline, 0.1 * active_speed), 0.07 * active_speed)
     steady = [
         (first, stop - 1)
         for first, stop in _runs(speed <= quiet_limit)
@@ -378,9 +377,13 @@ def _stroke_candidates(motion: _Motion) -> list[tuple[int, ...]]:
         return []
 
     peaks = np.flatnonzero((speed[1:-1] >= speed[:-2]) & (speed[1:-1] > speed[2:])) + 1
-    peaks = peaks[speed[peaks] >= max(1.0, 0.55 * peak_speed)]
+    # Look for slower strokes too. Each candidate must supply its own reversals,
+    # steady preparation, and recovery before it can count as a complete stroke.
+    peaks = peaks[speed[peaks] >= max(1.0, 2 * quiet_limit)]
     candidates = []
     for peak in sorted(peaks, key=lambda index: speed[index], reverse=True):
+        if any(bounds[1] <= peak <= bounds[-1] for bounds in candidates):
+            continue
         candidate = _phase_boundaries(motion, int(peak), steady, quiet_limit)
         if candidate is not None and not any(
             candidate[1] < bounds[-1] and bounds[1] < candidate[-1]

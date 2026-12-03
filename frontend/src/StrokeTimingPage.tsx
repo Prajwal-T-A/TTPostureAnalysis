@@ -12,11 +12,14 @@ interface MovementMetrics {
   shoulder_angle_range_degrees: number | null;
 }
 
-interface StrokePhase {
-  name: string;
+interface StrokeInterval {
   start_seconds: number;
   end_seconds: number;
   duration_seconds: number;
+}
+
+interface StrokePhase extends StrokeInterval {
+  name: string;
   metrics: MovementMetrics;
 }
 
@@ -29,10 +32,6 @@ interface StrokeTimingResult {
   metrics: MovementMetrics | null;
   warnings: string[];
 }
-
-type StrokeTimingResponse =
-  | { success: true; data: StrokeTimingResult }
-  | { success: false; error: string };
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL?.trim() || 'http://localhost:5001').replace(/\/+$/, '');
 const MAX_VIDEO_BYTES = 50_000_000;
@@ -48,6 +47,57 @@ const MOVEMENT_METRICS = [
   { key: 'elbow_angle_range_degrees', label: 'Elbow angle change', unit: '°' },
   { key: 'shoulder_angle_range_degrees', label: 'Shoulder angle change', unit: '°' },
 ] as const;
+const PHASE_NAMES = Object.keys(PHASE_COLORS);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isNonNegativeNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+function sameTime(first: number, second: number) {
+  return Math.abs(first - second) < 0.000001;
+}
+
+function hasInterval(value: Record<string, unknown>): value is Record<string, unknown> & StrokeInterval {
+  const { start_seconds: start, end_seconds: end, duration_seconds: duration } = value;
+  return isNonNegativeNumber(start) && isNonNegativeNumber(end)
+    && isNonNegativeNumber(duration) && end > start && duration > 0
+    && sameTime(end - start, duration);
+}
+
+function hasMovementMetrics(value: unknown) {
+  return isRecord(value) && isNonNegativeNumber(value.peak_wrist_speed_body_lengths_per_second)
+    && (value.elbow_angle_range_degrees === null || isNonNegativeNumber(value.elbow_angle_range_degrees))
+    && (value.shoulder_angle_range_degrees === null || isNonNegativeNumber(value.shoulder_angle_range_degrees));
+}
+
+function isStrokeTimingResult(value: unknown): value is StrokeTimingResult {
+  if (!isRecord(value) || !Array.isArray(value.phases) || !Array.isArray(value.warnings)
+    || !value.warnings.every((warning) => typeof warning === 'string')) {
+    return false;
+  }
+  if (value.quality === 'low') {
+    return value.phases.length === 0 && value.start_seconds === null && value.end_seconds === null
+      && value.duration_seconds === null && value.metrics === null;
+  }
+  if (value.quality !== 'estimated' || !hasInterval(value) || !hasMovementMetrics(value.metrics)
+    || value.phases.length !== PHASE_NAMES.length) {
+    return false;
+  }
+
+  let previousEnd = value.start_seconds;
+  for (const [index, phase] of value.phases.entries()) {
+    if (!isRecord(phase) || phase.name !== PHASE_NAMES[index] || !hasInterval(phase)
+      || !hasMovementMetrics(phase.metrics) || !sameTime(previousEnd, phase.start_seconds)) {
+      return false;
+    }
+    previousEnd = phase.end_seconds;
+  }
+  return sameTime(previousEnd, value.end_seconds);
+}
 
 function seconds(value: number) {
   return value.toFixed(2) + ' s';
@@ -99,7 +149,7 @@ function StrokeTimeline({ result }: { result: StrokeTimingResult }) {
             <span>{seconds(end)}</span>
           </div>
         </div>
-        <div className="overflow-x-auto">
+        <div role="region" aria-label="Detailed phase results" tabIndex={0} className="overflow-x-auto">
           <table className="w-full min-w-[44rem] text-left text-sm">
             <caption className="sr-only">Stroke phase timings and movement measurements</caption>
             <thead className="border-b border-slate-200 text-slate-600">
@@ -173,9 +223,14 @@ export default function StrokeTimingPage() {
         body: form,
         signal: request.signal,
       });
-      const payload: StrokeTimingResponse | null = await response.json().catch(() => null);
-      if (!response.ok || payload?.success !== true || !payload.data) {
-        setError(payload?.success === false ? payload.error : 'The server could not analyze this video.');
+      const json: unknown = await response.json().catch(() => null);
+      const payload = isRecord(json) ? json : null;
+      if (!response.ok || payload?.success !== true) {
+        setError(typeof payload?.error === 'string' ? payload.error : 'The server could not analyze this video.');
+        return;
+      }
+      if (!isStrokeTimingResult(payload.data)) {
+        setError('The analysis server returned an unexpected result. Please try again.');
         return;
       }
       setResult(payload.data);
@@ -250,7 +305,7 @@ export default function StrokeTimingPage() {
                 {busy ? 'Analyzing…' : 'Analyze stroke'}
               </Button>
             </form>
-            <p id="stroke-formats" className="mt-2 text-xs text-slate-600">MP4, MOV, WebM, or AVI · Up to 50 MB</p>
+            <p id="stroke-formats" className="mt-2 text-xs text-slate-600">MP4, MOV, WebM, or AVI · Up to 50 MB and 3,600 frames</p>
             {busy && <p role="status" className="mt-4 text-sm text-slate-700">Extracting landmarks and estimating phases…</p>}
             {error && <p role="alert" className="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-900">{error}</p>}
           </CardContent>
