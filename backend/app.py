@@ -24,10 +24,12 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from scipy.interpolate import interp1d
 from pose_landmarks import read_video_pose
+from stroke_timing_routes import stroke_timing_bp
 
 # --- App Initialization ---
 app = Flask(__name__)
 CORS(app)
+app.register_blueprint(stroke_timing_bp)
 
 UPLOAD_FOLDER = 'uploads'
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)

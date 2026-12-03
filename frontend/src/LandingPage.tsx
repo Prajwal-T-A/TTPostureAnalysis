@@ -31,6 +31,8 @@ function LandingPage() {
       }
     } else if (analysisType === 'coaching-dashboard') {
       navigate('/coaching');
+    } else if (analysisType === 'stroke-timing') {
+      navigate('/stroke-timing');
     }
   };
 
@@ -77,6 +79,9 @@ function LandingPage() {
               </SelectItem>
               <SelectItem value="pose-comparison">
                 Pose Comparison and Feedback
+              </SelectItem>
+              <SelectItem value="stroke-timing">
+                Stroke Timing Analyzer
               </SelectItem>
               <SelectItem value="coaching-dashboard">
                 AI Coaching Dashboard

@@ -12,7 +12,7 @@ from typing import Literal
 
 import numpy as np
 
-from pose_landmarks import read_video_pose
+from pose_landmarks import VideoPose, read_video_pose
 
 Hand = Literal["left", "right"]
 Quality = Literal["estimated", "low"]
@@ -104,7 +104,13 @@ def analyze_stroke_video(
     video_path: str | PathLike[str], *, dominant_hand: Hand = "right"
 ) -> StrokeTimingResult:
     """Decode a single-stroke clip with the posture classifier's pose reader."""
-    video = read_video_pose(video_path)
+    return analyze_stroke_pose(read_video_pose(video_path), dominant_hand=dominant_hand)
+
+
+def analyze_stroke_pose(
+    video: VideoPose, *, dominant_hand: Hand = "right"
+) -> StrokeTimingResult:
+    """Analyse a decoded clip while retaining its timing and image metadata."""
     observed_times = np.asarray(video.timestamps)
     return analyze_stroke_timing(
         video.landmarks,
