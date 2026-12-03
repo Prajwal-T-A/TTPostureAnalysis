@@ -256,7 +256,7 @@ export default function ChatWidget({ isOpen, onToggle, className = '' }: ChatWid
                       onKeyDown={handleKeyDown}
                       placeholder="Ask me about your technique..."
                       disabled={isLoading}
-                      className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:opacity-50 text-sm"
+                      className="flex-1 px-3 py-2 bg-white text-gray-900 placeholder:text-gray-400 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:opacity-50 text-sm"
                     />
                     <Button
                       onClick={sendMessage}
@@ -271,15 +271,15 @@ export default function ChatWidget({ isOpen, onToggle, className = '' }: ChatWid
                   <div className="flex justify-between items-center mt-2">
                     <button
                       onClick={clearChat}
-                      className="text-xs text-gray-500 hover:text-gray-700 transition-colors"
+                      className="text-xs px-3 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors font-medium"
                     >
                       Clear chat
                     </button>
                     <div className="flex gap-2">
-                      <button className="text-xs text-blue-600 hover:text-blue-700 transition-colors">
+                      <button className="text-xs px-3 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors font-medium">
                         Technique tips
                       </button>
-                      <button className="text-xs text-blue-600 hover:text-blue-700 transition-colors">
+                      <button className="text-xs px-3 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors font-medium">
                         Training advice
                       </button>
                     </div>
